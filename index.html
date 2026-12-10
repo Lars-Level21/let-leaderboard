@@ -101,8 +101,11 @@ tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red
 </style>
 <main>
   <div id="favWrap" hidden>
-    <h2>Markiert</h2>
-    <table><tbody id="favBody"></tbody></table>
+    <h2>Favoriten</h2>
+    <table>
+      <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+      <tbody id="favBody"></tbody>
+    </table>
   </div>
   <h2 id="allHead">Leaderboard</h2>
   <table>
