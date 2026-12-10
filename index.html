@@ -198,6 +198,8 @@ for (const k of ['tourn','season','params','series','ival']) if (qs.get(k)) cfg[
 let favs = new Set(store.get('favs', []));
 let open = new Set(), cardRnd = new Map();   // aufgeklappte Scorekarten und deren gewählte Runde
 let data = null, prev = new Map(), changed = new Set(), timer = null, next = 0, busy = false;
+const MOVE_MS = 10 * 60 * 1000;   // Pfeile zur Positionsveränderung 10 Minuten nach dem letzten Wechsel stehen lassen
+const moves = new Map();          // id → {from: Position vor dem Wechsel, t: Zeitpunkt des letzten Wechsels}
 
 function fillCfg(){ for (const k of ['tourn','season','params','series','ival']) $(k).value = cfg[k]; }
 function saveCfg(){ store.set('cfg', cfg); }
@@ -283,12 +285,18 @@ async function load(reset){
   setStatus('aktualisiere …');
   try {
     const j = await fetchJson();
-    if (reset) { prev = new Map(); open.clear(); cardRnd.clear(); }
+    if (reset) { prev = new Map(); moves.clear(); open.clear(); cardRnd.clear(); }
     changed = new Set();
     const list = rows(j);
+    const now = Date.now();
     for (const p of list) {
       const o = prev.get(p.id);
       if (o && (o.tot !== p.tot || o.thru !== p.thru)) changed.add(p.id);
+      // Positionswechsel merken: Ausgangsposition bleibt, solange weitere Wechsel innerhalb von MOVE_MS folgen
+      if (o && /^\d+$/.test(o.pos) && /^\d+$/.test(p.pos) && o.pos !== p.pos) {
+        const m = moves.get(p.id);
+        moves.set(p.id, {from: m && now - m.t < MOVE_MS ? m.from : +o.pos, t: now});
+      }
     }
     data = j;
     render(list);
@@ -341,10 +349,14 @@ const fmt = v => v === '' ? '' : (v === '0' || v === 'Par' || v === '+0' || v ==
 const isUnder = v => /^-\d/.test(v);
 
 function row(p, i, list){
-  const o = prev.get(p.id);
+  // Pfeil aus gemerktem Wechsel, nicht aus dem letzten Abruf: bleibt so auch beim Neuzeichnen nach Klicks stehen
+  const m = moves.get(p.id);
   let mv = '';
-  if (o && /^\d+$/.test(o.pos) && /^\d+$/.test(p.pos) && o.pos !== p.pos)
-    mv = +p.pos < +o.pos ? `<span class="up">▲${+o.pos - +p.pos}</span>` : `<span class="dn">▼${+p.pos - +o.pos}</span>`;
+  if (m && Date.now() - m.t < MOVE_MS && /^\d+$/.test(p.pos) && m.from !== +p.pos) {
+    const d = m.from - +p.pos, ago = Math.round((Date.now() - m.t) / 60000);
+    const tip = `vorher ${m.from}., ${ago < 1 ? 'gerade eben' : 'vor ' + ago + ' min'}`;
+    mv = d > 0 ? `<span class="up" title="${tip}">▲${d}</span>` : `<span class="dn" title="${tip}">▼${-d}</span>`;
+  }
   const nm = esc(p.name).replace(/\s*\(a\)/i, '').replace(/\s*\(([A-Z]{3})\)/, (_, c) => (p.am ? ' <small class="am" title="Amateurin">(A)</small>' : '') + flag(c))
     + (p.am && !/\([A-Z]{3}\)/.test(p.name) ? ' <small class="am" title="Amateurin">(A)</small>' : '');
   const t = fmt(p.tot);
