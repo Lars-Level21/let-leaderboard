@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LET Leaderboard</title>
+<meta name="description" content="Eigenes Live-Leaderboard für Turniere der Ladies European Tour und LET Access/QS, direkt aus der OCS-JSON-API. Aktualisiert im Hintergrund, Scroll-Position bleibt erhalten.">
+<meta name="theme-color" content="#0f5132">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Leaderboard">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, funktional, wie eine Anzeigetafel am 18. Grün
+   IDEA: die handgesteckte Scoretafel – rote Zahlen unter Par, schwarze darüber
+   PICTURE: die Tabelle selbst, Scorekarte klappt pro Spielerin auf
+   COLOUR/TYPE: Weiß, Schwarz, Signalrot, Fairway-Grün als Band; Archivo
+   LAYOUT: kompakte Kopfzeile, sticky Steuerleiste, Tabelle volle Breite */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#eee);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#2a2a2a);--red:light-dark(#d1001f,#ff4d5e);--green:light-dark(#0f5132,#0d3b26);--fav:light-dark(#fff6d6,#2b2612);--flash:light-dark(#fff0a8,#4a4210);--card:light-dark(#f6f6f4,#171717)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.u{color:var(--red)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--green);color:#fff;padding:18px max(4vw,14px) 16px}
+header h1{font:800 clamp(24px,5vw,38px)/1.05 Archivo;font-stretch:112%;margin:0;text-wrap:balance}
+header .sub{opacity:.85;margin-top:6px;font-size:15px}
+header .msg{margin-top:8px;font-weight:600;font-size:14px;background:rgba(255,255,255,.14);display:inline-block;padding:3px 10px;border-radius:4px}
+header .msg:empty{display:none}
+</style>
+<header>
+  <h1 id="title">LET Leaderboard</h1>
+  <div class="sub" id="sub">Lade Daten …</div>
+  <div class="msg" id="msg"></div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:2px solid var(--ink);padding:8px max(4vw,14px);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar input[type=search]{flex:1 1 180px;height:44px;padding:0 12px;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.bar button{height:44px;padding:0 14px;border:1px solid var(--line);border-radius:6px;background:var(--card);cursor:pointer;font-weight:600}
+.bar button:focus-visible,.bar input:focus-visible,td button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.status{font-size:13px;color:var(--mut);white-space:nowrap}
+.status.err{color:var(--red)}
+#cfg{display:none;width:100%;gap:8px;flex-wrap:wrap;padding-top:4px}
+#cfg.open{display:flex}
+#cfg label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;flex:1 1 120px}
+#cfg input,#cfg select{height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:16px}
+#cfg .wide{flex:1 1 100%}
+</style>
+<div class="bar">
+  <input type="search" id="q" placeholder="Spielerin oder Nation suchen" aria-label="Suche">
+  <button id="refresh" title="Jetzt aktualisieren">↻ Jetzt</button>
+  <button id="cfgBtn" aria-expanded="false">Turnier</button>
+  <span class="status" id="status"></span>
+  <div id="cfg">
+    <label class="wide">LET-Link einfügen (Turnier/Runde wird daraus gelesen)
+      <input id="link" placeholder="https://ladieseuropeantour.com/…tmscores.cgi…"></label>
+    <label>Turnier-Code<input id="tourn"></label>
+    <label>Saison<input id="season" inputmode="numeric"></label>
+    <label>Report-Parameter<input id="params"></label>
+    <label>Serie<select id="series"><option value="qsc">LET Access / QS</option><option value="let">Ladies European Tour</option></select></label>
+    <label>Intervall<select id="ival"><option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option><option value="0">manuell</option></select></label>
+  </div>
+</div>
+
+<style>
+main{padding:0 max(4vw,14px) 40px;max-width:1000px;margin:0 auto}
+h2{font:800 15px/1.2 Archivo;margin:22px 0 6px;color:var(--mut)}
+table{width:100%;border-collapse:collapse}
+th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.p{cursor:pointer}
+tr.p:hover td{background:var(--card)}
+tr.fav td{background:var(--fav)}
+tr.flash td{animation:fl 2.5s ease-out}
+@keyframes fl{from{background:var(--flash)}}
+td.pos{width:3.2em;font-weight:600}
+td.mv{width:1.6em;font-size:12px;text-align:center}
+.up{color:#1a8f3c}.dn{color:var(--red)}
+td.nm{font-weight:600}
+td.nm small{color:var(--mut);font-weight:400;margin-left:4px}
+td.tot{font:800 20px/1 Archivo;font-stretch:112%;width:3.4em}
+td.thru{width:3.6em;color:var(--mut)}
+td.st{width:2.6em;text-align:center}
+td.st button{width:40px;height:40px;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mut)}
+td.st button[aria-pressed=true]{color:#d4a000}
+tr.cut td{border-bottom:3px dashed var(--red);padding:0;height:0}
+tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red);font-size:12px;font-weight:600;padding:0 6px;margin-left:8px}
+.empty{padding:30px 0;color:var(--mut)}
+</style>
+<main>
+  <div id="favWrap" hidden>
+    <h2>Markiert</h2>
+    <table><tbody id="favBody"></tbody></table>
+  </div>
+  <h2 id="allHead">Leaderboard</h2>
+  <table>
+    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th></th></tr></thead>
+    <tbody id="body"><tr><td colspan="6" class="empty">Lade …</td></tr></tbody>
+  </table>
+</main>
+
+<style>
+tr.sc td{background:var(--card);padding:10px 6px 14px}
+.card{overflow-x:auto}
+.card table{min-width:560px;font-size:14px}
+.card th,.card td{padding:4px 2px;text-align:center;border:0}
+.card th{font-weight:600}
+.card .lab{text-align:left;color:var(--mut);padding-right:8px;white-space:nowrap}
+.s{display:inline-grid;place-items:center;width:26px;height:26px;font-variant-numeric:tabular-nums}
+.s.b{border:1.5px solid var(--red);border-radius:50%;color:var(--red)}
+.s.e{border:3px double var(--red);border-radius:50%;color:var(--red);font-weight:800}
+.s.bo{border:1.5px solid var(--ink)}
+.s.db{border:3px double var(--ink)}
+.cardmeta{font-size:13px;color:var(--mut);margin-top:8px}
+footer{font-size:13px;color:var(--mut);padding:0 max(4vw,14px) 30px;max-width:1000px;margin:0 auto}
+</style>
+<footer>Daten: OCS Sports / Ladies European Tour (öffentliche JSON-API). Aktualisiert im Hintergrund – die Seite springt nicht.</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('letlb.'+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('letlb.'+k, JSON.stringify(v)); } catch {} }
+};
+
+// Konfiguration: URL-Parameter > gespeichert > Standard
+const qs = new URLSearchParams(location.search);
+const cfg = Object.assign({tourn:'QA24', season:'2026', params:'P*1SRC01', series:'qsc', ival:'60'}, store.get('cfg', {}));
+for (const k of ['tourn','season','params','series','ival']) if (qs.get(k)) cfg[k] = qs.get(k);
+let favs = new Set(store.get('favs', []));
+let open = new Set();
+let data = null, prev = new Map(), changed = new Set(), timer = null, next = 0, busy = false;
+
+function fillCfg(){ for (const k of ['tourn','season','params','series','ival']) $(k).value = cfg[k]; }
+function saveCfg(){ store.set('cfg', cfg); }
+
+// LET-Link zerlegen: tourn=QA24~season=2026~params=P*1SRC01~
+function parseLink(s){
+  let t = s; try { t = decodeURIComponent(decodeURIComponent(s)); } catch {}
+  const g = re => (t.match(re) || [])[1];
+  const tourn = g(/tourn[=:]([A-Z0-9]+)/i) || g(/[?&]code=([A-Z0-9]+)/i);
+  const season = g(/season[=:](\d{4})/i) || g(/[?&]id=(\d{4})/i);
+  const params = g(/params=([^~&]+)/i);
+  if (tourn) cfg.tourn = tourn.toUpperCase();
+  if (season) cfg.season = season;
+  if (params) cfg.params = params.trim();
+  if (/qs-reports|access|qsc/i.test(t)) cfg.series = 'qsc';
+  else if (/ladieseuropeantour\.com\/reports/i.test(t)) cfg.series = 'let';
+  fillCfg(); saveCfg(); load(true);
+}
+
+const url = series => `https://api.euro.ocs-software.com/let/cache/${series}/${cfg.season}/${cfg.season}-${cfg.tourn}-scores-${cfg.params}.json?randomadd=${Date.now()}`;
+
+async function fetchJson(){
+  const order = [cfg.series, cfg.series === 'qsc' ? 'let' : 'qsc'];
+  let err;
+  for (const s of order) {
+    try {
+      const r = await fetch(url(s), {cache:'no-store'});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      if (!j.scores) throw new Error('keine Scores');
+      if (s !== cfg.series) { cfg.series = s; fillCfg(); saveCfg(); }
+      return j;
+    } catch (e) { err = e; }
+  }
+  throw err;
+}
+
+async function load(reset){
+  if (busy) return; busy = true;
+  setStatus('aktualisiere …');
+  try {
+    const j = await fetchJson();
+    if (reset) { prev = new Map(); open.clear(); }
+    changed = new Set();
+    const list = rows(j);
+    for (const p of list) {
+      const o = prev.get(p.id);
+      if (o && (o.tot !== p.tot || o.thru !== p.thru)) changed.add(p.id);
+    }
+    data = j;
+    render(list);
+    prev = new Map(list.map(p => [p.id, p]));
+    setStatus('Stand ' + (j.last_scores_update_time || '').slice(0,5) + ' ' + (j.local_time_zone || ''));
+  } catch (e) {
+    setStatus('Fehler: ' + e.message + ' – nächster Versuch läuft', true);
+  } finally { busy = false; schedule(); }
+}
+
+function rows(j){
+  const r = j.round || j.last_round_with_scores || '1';
+  const list = (j.scores.scores_entry || []).map(p => ({
+    id: p.member_no || p.id || p.name,
+    pos: p.pos || '', tot: p.vspar || '', name: p.name || '', nat: p.nationality || '',
+    holes: +p.holes || 0, tee: p['tee_R'+r] || '1', time: p['time_R'+r] || '',
+    today: p['vspar_R'+r] || '', status: p['status_R'+r] || '',
+    sc: (p['hole_scores_R'+r] || '').split(','), vp: (p['hole_vspars_R'+r] || '').split(','),
+    rounds: p.rounds || '', rnd: r
+  }));
+  const cnt = {}; list.forEach(p => cnt[p.pos] = (cnt[p.pos] || 0) + 1);
+  list.forEach(p => {
+    p.posTxt = (cnt[p.pos] > 1 && /^\d+$/.test(p.pos) ? 'T' : '') + p.pos;
+    p.thru = p.holes >= 18 ? 'F' : p.holes > 0 ? p.holes + (p.tee === '10' ? '*' : '') : (p.time || '–');
+  });
+  return list;
+}
+
+const fmt = v => v === '' ? '' : (v === '0' || v === 'Par' || v === '+0' || v === 'E') ? 'Par' : v;
+const isUnder = v => /^-\d/.test(v);
+
+function row(p, i, list){
+  const o = prev.get(p.id);
+  let mv = '';
+  if (o && /^\d+$/.test(o.pos) && /^\d+$/.test(p.pos) && o.pos !== p.pos)
+    mv = +p.pos < +o.pos ? `<span class="up">▲${+o.pos - +p.pos}</span>` : `<span class="dn">▼${+p.pos - +o.pos}</span>`;
+  const nm = esc(p.name).replace(/\(([A-Z]{3})\)/, '<small>$1</small>').replace(/\(a\)/, '<small>Am.</small>');
+  const t = fmt(p.tot);
+  const f = favs.has(p.id);
+  let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">
+    <td class="pos num">${esc(p.posTxt)}</td><td class="mv">${mv}</td>
+    <td class="nm">${nm}</td>
+    <td class="tot num${isUnder(t) ? ' u' : ''}">${esc(t)}</td>
+    <td class="thru num">${esc(p.thru)}</td>
+    <td class="st"><button aria-pressed="${f}" aria-label="markieren" data-fav="${esc(p.id)}">${f ? '★' : '☆'}</button></td></tr>`;
+  if (open.has(p.id)) h += `<tr class="sc"><td colspan="6">${card(p)}</td></tr>`;
+  return h;
+}
+
+function card(p){
+  const par = (data.course_par || '').split(',').slice(0,18);
+  const cell = i => {
+    const s = p.sc[i], v = +p.vp[i];
+    if (!s) return '<span class="s">·</span>';
+    const c = v <= -2 ? 'e' : v === -1 ? 'b' : v === 1 ? 'bo' : v >= 2 ? 'db' : '';
+    return `<span class="s ${c}">${esc(s)}</span>`;
+  };
+  const sum = (a, f, t) => a.slice(f, t).reduce((x, y) => x + (+y || 0), 0) || '';
+  const half = (f, t, lab) => `<tr><th class="lab">Loch</th>${par.slice(f,t).map((_,i)=>`<th>${f+i+1}</th>`).join('')}<th>${lab}</th></tr>
+    <tr><td class="lab">Par</td>${par.slice(f,t).map(x=>`<td>${esc(x)}</td>`).join('')}<td>${sum(par,f,t)}</td></tr>
+    <tr><td class="lab">Score</td>${par.slice(f,t).map((_,i)=>`<td>${cell(f+i)}</td>`).join('')}<td><b>${sum(p.sc,f,t)}</b></td></tr>`;
+  return `<div class="card"><table>${half(0,9,'Out')}${half(9,18,'In')}</table></div>
+    <div class="cardmeta">Runde ${esc(p.rnd)}: ${esc(fmt(p.today))} · Start Tee ${esc(p.tee)} um ${esc(p.time)}${p.rounds ? ' · Runden ' + esc(p.rounds) : ''}</div>`;
+}
+
+function render(list){
+  const j = data;
+  $('title').textContent = j.full_name || j.short_name || 'LET Leaderboard';
+  document.title = (j.short_name || 'LET') + ' – Leaderboard';
+  $('sub').textContent = [j.course_name, j.course_city, (j.round_head || '').replace(/\s+/g,' ')].filter(Boolean).join(' · ');
+  $('msg').textContent = (j.play_suspended === 'Y' ? 'Spiel unterbrochen · ' : '') + (j.live_message === 'Y' ? (j.live_scoring_mess || '') : '');
+  const cutN = +((j.live_scoring_mess || '').match(/TOP\s+(\d+)/i) || [])[1] || 0;
+  const q = $('q').value.trim().toLowerCase();
+  const vis = list.filter(p => !q || (p.name + ' ' + p.nat).toLowerCase().includes(q));
+  let h = '', cutDone = false;
+  vis.forEach((p, i) => {
+    if (cutN && !cutDone && /^\d+$/.test(p.pos) && +p.pos > cutN && !q) {
+      h += `<tr class="cut"><td colspan="6"><span>Top ${cutN} &amp; Geteilte qualifizieren sich</span></td></tr>`; cutDone = true;
+    }
+    h += row(p, i, list);
+  });
+  $('body').innerHTML = h || `<tr><td colspan="6" class="empty">Keine Treffer.</td></tr>`;
+  const fl = list.filter(p => favs.has(p.id));
+  $('favWrap').hidden = !fl.length;
+  $('favBody').innerHTML = fl.map((p, i) => row(p, i, list)).join('');
+  $('allHead').textContent = `Leaderboard · ${list.length} Spielerinnen`;
+}
+
+function setStatus(t, err){ $('status').textContent = t; $('status').classList.toggle('err', !!err); }
+function schedule(){
+  clearTimeout(timer);
+  const s = +cfg.ival;
+  if (s > 0) { next = Date.now() + s * 1000; timer = setTimeout(() => load(false), s * 1000); }
+}
+
+// Events
+document.addEventListener('click', e => {
+  const fb = e.target.closest('[data-fav]');
+  if (fb) {
+    const id = fb.dataset.fav;
+    favs.has(id) ? favs.delete(id) : favs.add(id);
+    store.set('favs', [...favs]);
+    if (data) { changed = new Set(); render(rows(data)); }
+    return;
+  }
+  const tr = e.target.closest('tr.p');
+  if (tr && data) {
+    const id = tr.dataset.id;
+    open.has(id) ? open.delete(id) : open.add(id);
+    changed = new Set(); render(rows(data));
+  }
+});
+$('q').addEventListener('input', () => { if (data) { changed = new Set(); render(rows(data)); } });
+$('refresh').addEventListener('click', () => load(false));
+$('cfgBtn').addEventListener('click', () => { const o = $('cfg').classList.toggle('open'); $('cfgBtn').setAttribute('aria-expanded', o); });
+$('link').addEventListener('change', e => parseLink(e.target.value));
+for (const k of ['tourn','season','params','series']) $(k).addEventListener('change', e => { cfg[k] = e.target.value.trim(); saveCfg(); load(true); });
+$('ival').addEventListener('change', e => { cfg.ival = e.target.value; saveCfg(); schedule(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && +cfg.ival > 0 && Date.now() > next) load(false); });
+
+fillCfg();
+load(true);
+}
+</script>
+</body>
+</html>
