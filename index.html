@@ -106,8 +106,8 @@ tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red
   </div>
   <h2 id="allHead">Leaderboard</h2>
   <table>
-    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th></th></tr></thead>
-    <tbody id="body"><tr><td colspan="6" class="empty">Lade …</td></tr></tbody>
+    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+    <tbody id="body"><tr><td colspan="7" class="empty">Lade …</td></tr></tbody>
   </table>
 </main>
 
@@ -139,7 +139,19 @@ tr.sc td{background:var(--card);padding:10px 6px 14px}
   .nine tr.ss td.lab{font-size:11px}
   .nine .s{width:21px;height:21px}
 }
-td.nm .cutd{display:block;margin:2px 0 0;font-size:12px;font-weight:600;color:var(--red)}
+td.cut{width:2.6em;text-align:center;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+th.cuth{text-align:center}
+@media (max-width:480px){
+  #body td,#favBody td{padding-left:3px;padding-right:3px}
+  td.pos{width:2.4em}
+  td.mv{width:1.1em}
+  td.tot{font-size:17px;width:2.6em}
+  td.thru{width:2.4em;font-size:14px}
+  td.cut{width:2em;font-size:13px}
+  td.st{width:2.2em}
+  td.st button{width:34px}
+}
+td.nm .fl{display:inline-block;width:20px;height:15px;margin-left:6px;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px var(--line);object-fit:cover}
 .s{display:inline-grid;place-items:center;width:26px;height:26px;font-variant-numeric:tabular-nums}
 .s.b{border:1.5px solid var(--red);border-radius:50%;color:var(--red)}
 .s.e{border:3px double var(--red);border-radius:50%;color:var(--red);font-weight:800}
@@ -242,6 +254,15 @@ function rows(j){
   return list;
 }
 
+// Dreistellige Verbandscodes (IOC) → Flaggen von flagcdn.com; unbekannte Codes bleiben als Text
+const NAT = {RSA:'za',PHI:'ph',DEN:'dk',FIN:'fi',KOR:'kr',SUI:'ch',AUS:'au',USA:'us',IND:'in',SCO:'gb-sct',ENG:'gb-eng',WAL:'gb-wls',NIR:'gb-nir',GBR:'gb',
+  IRL:'ie',SWE:'se',NOR:'no',ISL:'is',FRA:'fr',ESP:'es',POR:'pt',ITA:'it',GER:'de',AUT:'at',NED:'nl',BEL:'be',LUX:'lu',CZE:'cz',SVK:'sk',SLO:'si',POL:'pl',
+  HUN:'hu',CRO:'hr',SRB:'rs',ROU:'ro',BUL:'bg',GRE:'gr',TUR:'tr',CYP:'cy',MLT:'mt',UKR:'ua',RUS:'ru',EST:'ee',LAT:'lv',LTU:'lt',LIE:'li',MON:'mc',AND:'ad',
+  VEN:'ve',CAN:'ca',MEX:'mx',ARG:'ar',BRA:'br',CHI:'cl',COL:'co',PER:'pe',PAR:'py',URU:'uy',ECU:'ec',PUR:'pr',DOM:'do',CRC:'cr',PAN:'pa',GUA:'gt',
+  MAR:'ma',EGY:'eg',TUN:'tn',KEN:'ke',ZIM:'zw',ZAM:'zm',NAM:'na',NGR:'ng',UAE:'ae',KSA:'sa',QAT:'qa',ISR:'il',
+  JPN:'jp',CHN:'cn',TPE:'tw',HKG:'hk',THA:'th',MAS:'my',SGP:'sg',INA:'id',VIE:'vn',KAZ:'kz',NZL:'nz'};
+const flag = c => NAT[c] ? `<img class="fl" src="https://flagcdn.com/${NAT[c]}.svg" alt="${c}" title="${c}" loading="lazy" width="20" height="15">` : `<small>${c}</small>`;
+
 const fmt = v => v === '' ? '' : (v === '0' || v === 'Par' || v === '+0' || v === 'E') ? 'Par' : v;
 const isUnder = v => /^-\d/.test(v);
 
@@ -250,16 +271,17 @@ function row(p, i, list){
   let mv = '';
   if (o && /^\d+$/.test(o.pos) && /^\d+$/.test(p.pos) && o.pos !== p.pos)
     mv = +p.pos < +o.pos ? `<span class="up">▲${+o.pos - +p.pos}</span>` : `<span class="dn">▼${+p.pos - +o.pos}</span>`;
-  const nm = esc(p.name).replace(/\(([A-Z]{3})\)/, '<small>$1</small>').replace(/\(a\)/, '<small>Am.</small>');
+  const nm = esc(p.name).replace(/\s*\(([A-Z]{3})\)/, (_, c) => flag(c)).replace(/\(a\)/, '<small>Am.</small>');
   const t = fmt(p.tot);
   const f = favs.has(p.id);
   let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">
     <td class="pos num">${esc(p.posTxt)}</td><td class="mv">${mv}</td>
-    <td class="nm">${nm}${p.cutGap ? `<span class="cutd">${p.cutGap} ${p.cutGap === 1 ? 'Schlag' : 'Schläge'} hinter dem Cut</span>` : ''}</td>
+    <td class="nm">${nm}</td>
     <td class="tot num${isUnder(t) ? ' u' : ''}">${esc(t)}</td>
     <td class="thru num">${esc(p.thru)}</td>
+    <td class="cut num"${p.cutGap ? ` title="${p.cutGap} ${p.cutGap === 1 ? 'Schlag' : 'Schläge'} hinter dem Cut"` : ''}>${p.cutGap ? '+' + p.cutGap : ''}</td>
     <td class="st"><button aria-pressed="${f}" aria-label="markieren" data-fav="${esc(p.id)}">${f ? '★' : '☆'}</button></td></tr>`;
-  if (open.has(p.id)) h += `<tr class="sc"><td colspan="6">${card(p)}</td></tr>`;
+  if (open.has(p.id)) h += `<tr class="sc"><td colspan="7">${card(p)}</td></tr>`;
   return h;
 }
 
@@ -306,11 +328,11 @@ function render(list){
   let h = '', cutDone = false;
   vis.forEach((p, i) => {
     if (cutN && !cutDone && /^\d+$/.test(p.pos) && +p.pos > cutN && !q) {
-      h += `<tr class="cut"><td colspan="6"><span>Top ${cutN} &amp; Geteilte qualifizieren sich${esc(cutTxt)}</span></td></tr>`; cutDone = true;
+      h += `<tr class="cut"><td colspan="7"><span>Top ${cutN} &amp; Geteilte qualifizieren sich${esc(cutTxt)}</span></td></tr>`; cutDone = true;
     }
     h += row(p, i, list);
   });
-  $('body').innerHTML = h || `<tr><td colspan="6" class="empty">Keine Treffer.</td></tr>`;
+  $('body').innerHTML = h || `<tr><td colspan="7" class="empty">Keine Treffer.</td></tr>`;
   const fl = list.filter(p => favs.has(p.id));
   $('favWrap').hidden = !fl.length;
   $('favBody').innerHTML = fl.map((p, i) => row(p, i, list)).join('');
