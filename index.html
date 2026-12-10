@@ -109,14 +109,14 @@ tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red
   <div id="favWrap" hidden>
     <h2>Favoriten</h2>
     <table>
-      <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+      <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
       <tbody id="favBody"></tbody>
     </table>
   </div>
   <h2 id="allHead">Leaderboard</h2>
   <table>
-    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
-    <tbody id="body"><tr><td colspan="7" class="empty">Lade …</td></tr></tbody>
+    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+    <tbody id="body"><tr><td colspan="8" class="empty">Lade …</td></tr></tbody>
   </table>
 </main>
 
@@ -150,6 +150,17 @@ tr.sc td{background:var(--card);padding:10px 6px 14px}
 }
 td.cut{width:2.6em;text-align:center;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
 th.cuth{text-align:center}
+/* Runden-Spalte nur bei mehr als einer Runde und nicht auf schmalen Bildschirmen */
+th.rdh,td.rds{display:none}
+body.multi th.rdh,body.multi td.rds{display:table-cell}
+td.rds{color:var(--mut);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;word-spacing:4px}
+td.rds .live{color:var(--ink)}
+@media (max-width:600px){body.multi th.rdh,body.multi td.rds{display:none}}
+.rtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.rtabs button{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:17px;background:var(--bg);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.rtabs button small{color:var(--mut);font-weight:400;margin-left:2px}
+.rtabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.rtabs button[aria-pressed=true] small{color:var(--bg)}
 @media (max-width:480px){
   #body td,#favBody td{padding-left:3px;padding-right:3px}
   td.pos{width:2.4em}
@@ -185,7 +196,7 @@ const qs = new URLSearchParams(location.search);
 const cfg = Object.assign({tourn:'QA24', season:'2026', params:'P*1SRC01', series:'qsc', ival:'60'}, store.get('cfg', {}));
 for (const k of ['tourn','season','params','series','ival']) if (qs.get(k)) cfg[k] = qs.get(k);
 let favs = new Set(store.get('favs', []));
-let open = new Set();
+let open = new Set(), cardRnd = new Map();   // aufgeklappte Scorekarten und deren gewählte Runde
 let data = null, prev = new Map(), changed = new Set(), timer = null, next = 0, busy = false;
 
 function fillCfg(){ for (const k of ['tourn','season','params','series','ival']) $(k).value = cfg[k]; }
@@ -272,7 +283,7 @@ async function load(reset){
   setStatus('aktualisiere …');
   try {
     const j = await fetchJson();
-    if (reset) { prev = new Map(); open.clear(); }
+    if (reset) { prev = new Map(); open.clear(); cardRnd.clear(); }
     changed = new Set();
     const list = rows(j);
     for (const p of list) {
@@ -290,16 +301,25 @@ async function load(reset){
 
 function rows(j){
   const r = j.round || j.last_round_with_scores || '1';
-  const list = (j.scores.scores_entry || []).map(p => ({
+  // Alle Runden bis zur aktuellen; die API liefert je Runde Score, vs. Par und alle Löcher
+  const rds = p => Array.from({length: +r || 1}, (_, i) => {
+    const n = i + 1, sc = (p['hole_scores_R'+n] || '').split(',');
+    return { n, score: p['score_R'+n] || '', today: p['vspar_R'+n] || '', status: p['status_R'+n] || '',
+      tee: p['tee_R'+n] || '1', time: p['time_R'+n] || '', sc, vp: (p['hole_vspars_R'+n] || '').split(','),
+      played: sc.filter(Boolean).length };
+  });
+  const list = (j.scores.scores_entry || []).map(p => {
+    const R = rds(p), cur = R[R.length - 1];
+    return {
     id: p.member_no || p.id || p.name,
     pos: p.pos || '', tot: p.vspar || '', name: p.name || '', nat: p.nationality || '',
-    holes: +p.holes || 0, tee: p['tee_R'+r] || '1', time: p['time_R'+r] || '',
-    today: p['vspar_R'+r] || '', status: p['status_R'+r] || '',
-    sc: (p['hole_scores_R'+r] || '').split(','), vp: (p['hole_vspars_R'+r] || '').split(','),
-    rounds: p.rounds || '', rnd: r,
+    // "holes" fehlt bei abgeschlossenen Turnieren: dann aus den Lochscores der Runde zählen
+    holes: p.holes != null && p.holes !== '' ? +p.holes || 0 : (cur.status === 'C' ? 18 : cur.played),
+    tee: cur.tee, time: cur.time, today: cur.today, status: cur.status, sc: cur.sc, vp: cur.vp,
+    R, rounds: p.rounds || '', rnd: r,
     // Amateurinnen: amateur_ind ist "+", sonst leer; ältere Antworten hatten "(a)" im Namen
     am: (p.amateur_ind || '').trim() === '+' || /\(a\)/i.test(p.name || '')
-  }));
+  }; });
   const cnt = {}; list.forEach(p => cnt[p.pos] = (cnt[p.pos] || 0) + 1);
   list.forEach(p => {
     p.posTxt = (cnt[p.pos] > 1 && /^\d+$/.test(p.pos) ? 'T' : '') + p.pos;
@@ -332,15 +352,27 @@ function row(p, i, list){
   let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">
     <td class="pos num">${esc(p.posTxt)}</td><td class="mv">${mv}</td>
     <td class="nm">${nm}</td>
+    <td class="rds">${roundsTxt(p)}</td>
     <td class="tot num${isUnder(t) ? ' u' : ''}">${esc(t)}</td>
     <td class="thru num">${esc(p.thru)}</td>
     <td class="cut num"${p.cutGap ? ` title="${p.cutGap} ${p.cutGap === 1 ? 'Schlag' : 'Schläge'} hinter dem Cut"` : ''}>${p.cutGap ? '+' + p.cutGap : ''}</td>
     <td class="st"><button aria-pressed="${f}" aria-label="markieren" data-fav="${esc(p.id)}">${f ? '★' : '☆'}</button></td></tr>`;
-  if (open.has(p.id)) h += `<tr class="sc"><td colspan="7">${card(p)}</td></tr>`;
+  if (open.has(p.id)) h += `<tr class="sc"><td colspan="8">${card(p)}</td></tr>`;
   return h;
 }
 
-function card(p){
+// Schläge je Runde; eine laufende Runde ohne Endscore zeigt den Stand zu Par
+// Nicht gespielte Runden (z. B. nach verpasstem Cut) haben vspar "Par", aber weder Score noch Lochscores
+const played = R => R.filter(x => x.played || /^\d+$/.test(x.score));
+const isLive = x => x.status !== 'C' && x.played > 0 && x.played < 18;
+const roundsTxt = p => played(p.R).map(x => isLive(x)
+  ? `<span class="live" title="Runde ${x.n} läuft, ${x.played} Löcher">(${esc(fmt(x.today))})</span>` : esc(x.score)).join(' ') || '–';
+
+function card(pl){
+  const R = played(pl.R).length ? played(pl.R) : pl.R.slice(-1);
+  const r = R.find(x => x.n === cardRnd.get(pl.id)) || R[R.length - 1];
+  const p = {...pl, sc: r.sc, vp: r.vp, today: r.today, tee: r.tee, time: r.time, rnd: r.n};
+  const tabs = R.length > 1 ? `<div class="rtabs">${R.map(x => `<button data-rnd="${esc(pl.id)}|${x.n}" aria-pressed="${x.n === r.n}">R${x.n}${x.score || x.today ? ` <small>${esc(x.score && x.status === 'C' ? x.score : fmt(x.today))}</small>` : ''}</button>`).join('')}</div>` : '';
   const par = (data.course_par || '').split(',').slice(0,18);
   const cell = i => {
     const s = p.sc[i], v = +p.vp[i];
@@ -357,7 +389,7 @@ function card(p){
     <tr class="ss"><td class="lab">Schläge</td>${par.slice(f,t).map((_,i)=>`<td>${cell(f+i)}</td>`).join('')}<td class="sum">${sum(p.sc,f,t)}</td></tr>
     </table></div></div>`;
   const o = sum(p.sc,0,9), n = sum(p.sc,9,18);
-  return `<div class="card">${half(0,9,'f','Front 9','Out')}${half(9,18,'k','Back 9','In')}
+  return `${tabs}<div class="card">${half(0,9,'f','Front 9','Out')}${half(9,18,'k','Back 9','In')}
     <div class="cardtot"><span>Out ${o || '–'} · In ${n || '–'}</span><span>Gesamt<b>${(+o || 0) + (+n || 0) || '–'}</b>${p.today ? ' (' + esc(fmt(p.today)) + ')' : ''}</span></div></div>
     <div class="cardmeta">Runde ${esc(p.rnd)} · Start Tee ${esc(p.tee)} um ${esc(p.time)}${p.rounds ? ' · Runden ' + esc(p.rounds) : ''}</div>`;
 }
@@ -383,14 +415,15 @@ function render(list){
   let h = '', cutDone = false;
   vis.forEach((p, i) => {
     if (cutN && !cutDone && /^\d+$/.test(p.pos) && +p.pos > cutN && !q) {
-      h += `<tr class="cut"><td colspan="7"><span>Top ${cutN} &amp; Geteilte qualifizieren sich${esc(cutTxt)}</span></td></tr>`; cutDone = true;
+      h += `<tr class="cut"><td colspan="8"><span>Top ${cutN} &amp; Geteilte qualifizieren sich${esc(cutTxt)}</span></td></tr>`; cutDone = true;
     }
     h += row(p, i, list);
   });
-  $('body').innerHTML = h || `<tr><td colspan="7" class="empty">Keine Treffer.</td></tr>`;
+  $('body').innerHTML = h || `<tr><td colspan="8" class="empty">Keine Treffer.</td></tr>`;
   const fl = list.filter(p => favs.has(p.id));
   $('favWrap').hidden = !fl.length;
   $('favBody').innerHTML = fl.map((p, i) => row(p, i, list)).join('');
+  document.body.classList.toggle('multi', (list[0]?.R.length || 1) > 1);
   $('allHead').textContent = `Leaderboard · ${list.length} Spielerinnen`;
 }
 
@@ -403,6 +436,13 @@ function schedule(){
 
 // Events
 document.addEventListener('click', e => {
+  const rb = e.target.closest('[data-rnd]');
+  if (rb) {
+    const [id, n] = rb.dataset.rnd.split('|');
+    cardRnd.set(id, +n);
+    if (data) { changed = new Set(); render(rows(data)); }
+    return;
+  }
   const fb = e.target.closest('[data-fav]');
   if (fb) {
     const id = fb.dataset.fav;
