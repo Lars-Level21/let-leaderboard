@@ -57,6 +57,9 @@ header .msg:empty{display:none}
 #cfg label{font-size:13px;color:var(--mut);display:flex;flex-direction:column;flex:1 1 120px}
 #cfg input,#cfg select{height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);font-size:16px}
 #cfg .wide{flex:1 1 100%}
+#cfg .pick{flex:3 1 260px}
+#cfg details summary{cursor:pointer;font-size:13px;color:var(--mut);padding:4px 0}
+#cfg .man{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}
 </style>
 <div class="bar">
   <input type="search" id="q" placeholder="Spielerin oder Nation suchen" aria-label="Suche">
@@ -64,13 +67,16 @@ header .msg:empty{display:none}
   <button id="cfgBtn" aria-expanded="false">Turnier</button>
   <span class="status" id="status"></span>
   <div id="cfg">
-    <label class="wide">LET-Link einfügen (Turnier/Runde wird daraus gelesen)
-      <input id="link" placeholder="https://ladieseuropeantour.com/…tmscores.cgi…"></label>
-    <label>Turnier-Code<input id="tourn"></label>
+    <label class="pick">Turnier<select id="pick"><option value="">Turnierliste wird geladen …</option></select></label>
     <label>Saison<input id="season" inputmode="numeric"></label>
-    <label>Report-Parameter<input id="params"></label>
-    <label>Serie<select id="series"><option value="qsc">LET Access / QS</option><option value="let">Ladies European Tour</option></select></label>
     <label>Intervall<select id="ival"><option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option><option value="0">manuell</option></select></label>
+    <details class="wide"><summary>Manuell eingeben</summary><div class="man">
+      <label class="wide">LET-Link einfügen (Turnier/Runde wird daraus gelesen)
+        <input id="link" placeholder="https://ladieseuropeantour.com/…tmscores.cgi…"></label>
+      <label>Turnier-Code<input id="tourn"></label>
+      <label>Report-Parameter<input id="params"></label>
+      <label>Serie<select id="series"><option value="let">Ladies European Tour</option><option value="las">LET Access Series</option><option value="qsc">Q-School</option></select></label>
+    </div></details>
   </div>
 </div>
 
@@ -195,15 +201,58 @@ function parseLink(s){
   if (tourn) cfg.tourn = tourn.toUpperCase();
   if (season) cfg.season = season;
   if (params) cfg.params = params.trim();
-  if (/qs-reports|access|qsc/i.test(t)) cfg.series = 'qsc';
+  if (/qs-reports|qsc/i.test(t)) cfg.series = 'qsc';
+  else if (/access/i.test(t)) cfg.series = 'las';
   else if (/ladieseuropeantour\.com\/reports/i.test(t)) cfg.series = 'let';
-  fillCfg(); saveCfg(); load(true);
+  fillCfg(); saveCfg(); load(true); loadSchedule();
+}
+
+// Turnierliste einer Saison: tmticx je Serie (LET enthält auch die Q-School-Turniere, LET Access ist eigene Serie)
+const TOURS = [['let', 'Ladies European Tour'], ['las', 'LET Access Series']];
+const schedCache = new Map();
+const ddmmyy = s => { const m = /^(\d\d)\/(\d\d)\/(\d\d)$/.exec(s || ''); return m ? new Date(2000 + +m[3], m[2] - 1, +m[1]) : null; };
+async function getSchedule(season){
+  if (schedCache.has(season)) return schedCache.get(season);
+  const res = await Promise.all(TOURS.map(async ([s, label]) => {
+    try {
+      const r = await fetch(`https://api.euro.ocs-software.com/let/cache/${s}/${season}/tmticx?field=Y&fields=tournaments.tournaments_entry&randomadd=${Date.now()}`);
+      const e = ((await r.json()).tournaments || {}).tournaments_entry || [];
+      return (Array.isArray(e) ? e : [e]).map(t => ({
+        series: /^Q/.test(t.code) && s === 'let' ? 'qsc' : s,
+        group: /^Q/.test(t.code) ? 'Q-School' : label,
+        code: t.code, name: t.short_name || t.full_name || t.code,
+        dates: t.prix_dates || t.dates || '', start: ddmmyy(t.start_date), end: ddmmyy(t.end_date)
+      }));
+    } catch { return []; }
+  }));
+  const list = res.flat().filter(t => t.code);
+  if (list.length) schedCache.set(season, list);
+  return list;
+}
+async function loadSchedule(){
+  const sel = $('pick'), season = cfg.season;
+  sel.innerHTML = '<option value="">Turnierliste wird geladen …</option>';
+  const list = await getSchedule(season);
+  if (season !== cfg.season) return;
+  if (!list.length) { sel.innerHTML = '<option value="">Keine Turniere gefunden – unten manuell eingeben</option>'; return; }
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const groups = new Map();
+  for (const t of list) (groups.get(t.group) || groups.set(t.group, []).get(t.group)).push(t);
+  let h = list.some(t => t.code === cfg.tourn) ? '' : `<option value="" selected>${esc(cfg.tourn)} (manuell)</option>`;
+  for (const [g, ts] of groups) {
+    ts.sort((a, b) => (a.start || 0) - (b.start || 0));
+    h += `<optgroup label="${esc(g)}">` + ts.map(t => {
+      const live = t.start && t.end && t.start <= today && today <= t.end;
+      return `<option value="${esc(t.series + '|' + t.code)}"${t.code === cfg.tourn ? ' selected' : ''}>${live ? '● ' : ''}${esc(t.dates)} · ${esc(t.name)}</option>`;
+    }).join('') + '</optgroup>';
+  }
+  sel.innerHTML = h;
 }
 
 const url = series => `https://api.euro.ocs-software.com/let/cache/${series}/${cfg.season}/${cfg.season}-${cfg.tourn}-scores-${cfg.params}.json?randomadd=${Date.now()}`;
 
 async function fetchJson(){
-  const order = [cfg.series, cfg.series === 'qsc' ? 'let' : 'qsc'];
+  const order = [cfg.series, ...['let', 'qsc', 'las'].filter(s => s !== cfg.series)];
   let err;
   for (const s of order) {
     try {
@@ -371,9 +420,19 @@ document.addEventListener('click', e => {
 });
 $('q').addEventListener('input', () => { if (data) { changed = new Set(); render(rows(data)); } });
 $('refresh').addEventListener('click', () => load(false));
-$('cfgBtn').addEventListener('click', () => { const o = $('cfg').classList.toggle('open'); $('cfgBtn').setAttribute('aria-expanded', o); });
+$('cfgBtn').addEventListener('click', () => {
+  const o = $('cfg').classList.toggle('open'); $('cfgBtn').setAttribute('aria-expanded', o);
+  if (o && !schedCache.has(cfg.season)) loadSchedule();   // Turnierliste (~800 KB) erst beim Öffnen laden
+});
 $('link').addEventListener('change', e => parseLink(e.target.value));
-for (const k of ['tourn','season','params','series']) $(k).addEventListener('change', e => { cfg[k] = e.target.value.trim(); saveCfg(); load(true); });
+for (const k of ['tourn','season','params','series']) $(k).addEventListener('change', e => { cfg[k] = e.target.value.trim(); saveCfg(); load(true); if (k === 'season' || k === 'tourn') loadSchedule(); });
+// Auswahl aus der Liste: "latest" liefert immer die aktuelle Runde, ein Report-Parameter ist nicht nötig
+$('pick').addEventListener('change', e => {
+  const [series, tourn] = e.target.value.split('|');
+  if (!tourn) return;
+  Object.assign(cfg, {series, tourn, params: 'latest'});
+  fillCfg(); saveCfg(); load(true);
+});
 $('ival').addEventListener('change', e => { cfg.ival = e.target.value; saveCfg(); schedule(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && +cfg.ival > 0 && Date.now() > next) load(false); });
 

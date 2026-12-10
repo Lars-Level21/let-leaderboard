@@ -12,7 +12,9 @@ Statisches Live-Leaderboard für LET-Golfturniere, veröffentlicht über GitHub 
 
 `https://api.euro.ocs-software.com/let/cache/{series}/{season}/{season}-{tourn}-scores-{params}.json`
 
-- `series`: `qsc` (LET Access / QS) oder `let` (Ladies European Tour)
+- `series`: `let` (Ladies European Tour), `las` (LET Access Series) oder `qsc` (Q-School). Scores eines Turniers sind meist unter mehreren Serien abrufbar; `fetchJson` probiert alle durch.
+- `params`: `latest` liefert immer die aktuelle Runde (ohne Feld `round`, dann gilt `last_round_with_scores`). Ältere Links nutzen z. B. `P*1SRC01`.
+- Turnierliste einer Saison: `…/cache/{let|las}/{season}/tmticx?field=Y&fields=tournaments.tournaments_entry` → `tournaments.tournaments_entry[]` mit `code`, `short_name`, `prix_dates`, `start_date`/`end_date` (TT/MM/JJ). Die LET-Liste enthält auch die Q-School-Turniere (Codes mit „Q“). Rund 500 KB (let) bzw. 270 KB (las), daher erst beim Öffnen des Turnier-Dialogs geladen. Die API antwortet auf unbekannte Pfade mit `200` und `{}`.
 - Antwort: Turnierdaten auf oberster Ebene (`full_name`, `course_par`, `round`, `live_scoring_mess`, `last_scores_update_time`, `play_suspended` …), Spielerinnen in `scores.scores_entry[]`.
 - Wichtige Felder pro Spielerin: `member_no`, `pos` (Gleichstand wird aus doppelten `pos` berechnet, `tied` ist leer), `vspar`, `holes`, `name` (enthält „(NAT)“), `amateur_ind` (`"+"` bei Amateurinnen, sonst leer; „(a)“ im Namen kommt nicht zuverlässig), `nationality`, sowie pro Runde n: `tee_Rn`, `time_Rn`, `vspar_Rn`, `hole_scores_Rn`, `hole_vspars_Rn` (kommagetrennt, 18 Werte).
 - CORS ist offen, die Seite ruft die API direkt aus dem Browser auf. Es gibt keine dokumentierte API; Feldnamen wurden aus der Live-Antwort gelesen.
