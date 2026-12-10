@@ -113,11 +113,33 @@ tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red
 
 <style>
 tr.sc td{background:var(--card);padding:10px 6px 14px}
-.card{overflow-x:auto}
-.card table{min-width:560px;font-size:14px}
-.card th,.card td{padding:4px 2px;text-align:center;border:0}
-.card th{font-weight:600}
-.card .lab{text-align:left;color:var(--mut);padding-right:8px;white-space:nowrap}
+.card{display:grid;gap:10px}
+.nine{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg)}
+.nine.f{--t:light-dark(#e1f5ee,#0f3a30);--ti:light-dark(#085041,#9fe1cb)}
+.nine.k{--t:light-dark(#eeedfe,#2a2550);--ti:light-dark(#3c3489,#cecbf6)}
+.nine .hd{display:flex;justify-content:space-between;align-items:baseline;padding:6px 10px;background:var(--t);color:var(--ti);font-weight:700;font-size:14px}
+.nine .hd small{font-weight:400;font-size:12px}
+.nine .sw{overflow-x:auto}
+.nine table{min-width:380px;font-size:14px;table-layout:fixed}
+.nine th,.nine td{padding:5px 0;text-align:center;border:0}
+.nine .lab{text-align:left;padding-left:10px;width:4.4em;color:var(--mut);font-weight:400;font-size:12px;white-space:nowrap}
+.nine tr.ho th{background:var(--t);color:var(--ti);font-weight:700;font-size:13px}
+.nine tr.ho th.lab{color:var(--ti)}
+.nine tr.pa td{background:var(--card);color:var(--mut);font-size:13px}
+.nine tr.ss td{font-size:16px;font-weight:700;padding:8px 0;border-top:1px solid var(--line)}
+.nine tr.ss td.lab{color:var(--ink);font-size:12px;font-weight:600}
+.nine .sum{border-left:2px solid var(--ink);width:3.2em}
+.cardtot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:14px;color:var(--mut)}
+.cardtot b{font:800 18px/1 Archivo;color:var(--ink);margin-left:4px}
+@media (max-width:480px){
+  .nine table{min-width:290px}
+  .nine .lab{width:3.6em;padding-left:6px;font-size:11px}
+  .nine .sum{width:2.4em}
+  .nine tr.ss td{font-size:14px}
+  .nine tr.ss td.lab{font-size:11px}
+  .nine .s{width:21px;height:21px}
+}
+td.nm .cutd{display:block;margin:2px 0 0;font-size:12px;font-weight:600;color:var(--red)}
 .s{display:inline-grid;place-items:center;width:26px;height:26px;font-variant-numeric:tabular-nums}
 .s.b{border:1.5px solid var(--red);border-radius:50%;color:var(--red)}
 .s.e{border:3px double var(--red);border-radius:50%;color:var(--red);font-weight:800}
@@ -233,7 +255,7 @@ function row(p, i, list){
   const f = favs.has(p.id);
   let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">
     <td class="pos num">${esc(p.posTxt)}</td><td class="mv">${mv}</td>
-    <td class="nm">${nm}</td>
+    <td class="nm">${nm}${p.cutGap ? `<span class="cutd">${p.cutGap} ${p.cutGap === 1 ? 'Schlag' : 'Schläge'} hinter dem Cut</span>` : ''}</td>
     <td class="tot num${isUnder(t) ? ' u' : ''}">${esc(t)}</td>
     <td class="thru num">${esc(p.thru)}</td>
     <td class="st"><button aria-pressed="${f}" aria-label="markieren" data-fav="${esc(p.id)}">${f ? '★' : '☆'}</button></td></tr>`;
@@ -250,11 +272,17 @@ function card(p){
     return `<span class="s ${c}">${esc(s)}</span>`;
   };
   const sum = (a, f, t) => a.slice(f, t).reduce((x, y) => x + (+y || 0), 0) || '';
-  const half = (f, t, lab) => `<tr><th class="lab">Loch</th>${par.slice(f,t).map((_,i)=>`<th>${f+i+1}</th>`).join('')}<th>${lab}</th></tr>
-    <tr><td class="lab">Par</td>${par.slice(f,t).map(x=>`<td>${esc(x)}</td>`).join('')}<td>${sum(par,f,t)}</td></tr>
-    <tr><td class="lab">Score</td>${par.slice(f,t).map((_,i)=>`<td>${cell(f+i)}</td>`).join('')}<td><b>${sum(p.sc,f,t)}</b></td></tr>`;
-  return `<div class="card"><table>${half(0,9,'Out')}${half(9,18,'In')}</table></div>
-    <div class="cardmeta">Runde ${esc(p.rnd)}: ${esc(fmt(p.today))} · Start Tee ${esc(p.tee)} um ${esc(p.time)}${p.rounds ? ' · Runden ' + esc(p.rounds) : ''}</div>`;
+  const half = (f, t, cls, name, lab) => `<div class="nine ${cls}">
+    <div class="hd"><span>${name}</span><small>Loch ${f+1}–${t}</small></div>
+    <div class="sw"><table>
+    <tr class="ho"><th class="lab">Loch</th>${par.slice(f,t).map((_,i)=>`<th>${f+i+1}</th>`).join('')}<th class="sum">${lab}</th></tr>
+    <tr class="pa"><td class="lab">Par</td>${par.slice(f,t).map(x=>`<td>${esc(x)}</td>`).join('')}<td class="sum">${sum(par,f,t)}</td></tr>
+    <tr class="ss"><td class="lab">Schläge</td>${par.slice(f,t).map((_,i)=>`<td>${cell(f+i)}</td>`).join('')}<td class="sum">${sum(p.sc,f,t)}</td></tr>
+    </table></div></div>`;
+  const o = sum(p.sc,0,9), n = sum(p.sc,9,18);
+  return `<div class="card">${half(0,9,'f','Front 9','Out')}${half(9,18,'k','Back 9','In')}
+    <div class="cardtot"><span>Out ${o || '–'} · In ${n || '–'}</span><span>Gesamt<b>${(+o || 0) + (+n || 0) || '–'}</b>${p.today ? ' (' + esc(fmt(p.today)) + ')' : ''}</span></div></div>
+    <div class="cardmeta">Runde ${esc(p.rnd)} · Start Tee ${esc(p.tee)} um ${esc(p.time)}${p.rounds ? ' · Runden ' + esc(p.rounds) : ''}</div>`;
 }
 
 function render(list){
@@ -264,12 +292,21 @@ function render(list){
   $('sub').textContent = [j.course_name, j.course_city, (j.round_head || '').replace(/\s+/g,' ')].filter(Boolean).join(' · ');
   $('msg').textContent = (j.play_suspended === 'Y' ? 'Spiel unterbrochen · ' : '') + (j.live_message === 'Y' ? (j.live_scoring_mess || '') : '');
   const cutN = +((j.live_scoring_mess || '').match(/TOP\s+(\d+)/i) || [])[1] || 0;
+  // Cut-Marke = schlechtester Score, der noch innerhalb Top N (inkl. Geteilte) liegt
+  const num = v => /^[+-]?\d+$/.test(v) ? +v : /^(E|Par)$/i.test(v) ? 0 : NaN;
+  const inCut = list.filter(p => /^\d+$/.test(p.pos) && +p.pos <= cutN).map(p => num(p.tot)).filter(v => !isNaN(v));
+  const cutScore = cutN && inCut.length ? Math.max(...inCut) : NaN;
+  list.forEach(p => {
+    const v = num(p.tot);
+    p.cutGap = !isNaN(cutScore) && /^\d+$/.test(p.pos) && +p.pos > cutN && v > cutScore ? v - cutScore : 0;
+  });
+  const cutTxt = isNaN(cutScore) ? '' : ` · Cut aktuell ${cutScore > 0 ? '+' + cutScore : cutScore === 0 ? 'Par' : cutScore}`;
   const q = $('q').value.trim().toLowerCase();
   const vis = list.filter(p => !q || (p.name + ' ' + p.nat).toLowerCase().includes(q));
   let h = '', cutDone = false;
   vis.forEach((p, i) => {
     if (cutN && !cutDone && /^\d+$/.test(p.pos) && +p.pos > cutN && !q) {
-      h += `<tr class="cut"><td colspan="6"><span>Top ${cutN} &amp; Geteilte qualifizieren sich</span></td></tr>`; cutDone = true;
+      h += `<tr class="cut"><td colspan="6"><span>Top ${cutN} &amp; Geteilte qualifizieren sich${esc(cutTxt)}</span></td></tr>`; cutDone = true;
     }
     h += row(p, i, list);
   });
