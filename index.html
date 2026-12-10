@@ -244,7 +244,9 @@ function rows(j){
     holes: +p.holes || 0, tee: p['tee_R'+r] || '1', time: p['time_R'+r] || '',
     today: p['vspar_R'+r] || '', status: p['status_R'+r] || '',
     sc: (p['hole_scores_R'+r] || '').split(','), vp: (p['hole_vspars_R'+r] || '').split(','),
-    rounds: p.rounds || '', rnd: r
+    rounds: p.rounds || '', rnd: r,
+    // Amateurinnen: amateur_ind ist "+", sonst leer; ältere Antworten hatten "(a)" im Namen
+    am: (p.amateur_ind || '').trim() === '+' || /\(a\)/i.test(p.name || '')
   }));
   const cnt = {}; list.forEach(p => cnt[p.pos] = (cnt[p.pos] || 0) + 1);
   list.forEach(p => {
@@ -271,7 +273,8 @@ function row(p, i, list){
   let mv = '';
   if (o && /^\d+$/.test(o.pos) && /^\d+$/.test(p.pos) && o.pos !== p.pos)
     mv = +p.pos < +o.pos ? `<span class="up">▲${+o.pos - +p.pos}</span>` : `<span class="dn">▼${+p.pos - +o.pos}</span>`;
-  const nm = esc(p.name).replace(/\s*\(([A-Z]{3})\)/, (_, c) => flag(c)).replace(/\(a\)/, '<small>Am.</small>');
+  const nm = esc(p.name).replace(/\s*\(a\)/i, '').replace(/\s*\(([A-Z]{3})\)/, (_, c) => (p.am ? ' <small class="am" title="Amateurin">(A)</small>' : '') + flag(c))
+    + (p.am && !/\([A-Z]{3}\)/.test(p.name) ? ' <small class="am" title="Amateurin">(A)</small>' : '');
   const t = fmt(p.tot);
   const f = favs.has(p.id);
   let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">

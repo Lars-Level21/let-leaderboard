@@ -14,7 +14,7 @@ Statisches Live-Leaderboard für LET-Golfturniere, veröffentlicht über GitHub 
 
 - `series`: `qsc` (LET Access / QS) oder `let` (Ladies European Tour)
 - Antwort: Turnierdaten auf oberster Ebene (`full_name`, `course_par`, `round`, `live_scoring_mess`, `last_scores_update_time`, `play_suspended` …), Spielerinnen in `scores.scores_entry[]`.
-- Wichtige Felder pro Spielerin: `member_no`, `pos` (Gleichstand wird aus doppelten `pos` berechnet, `tied` ist leer), `vspar`, `holes`, `name` (enthält „(NAT)“ und ggf. „(a)“), `nationality`, sowie pro Runde n: `tee_Rn`, `time_Rn`, `vspar_Rn`, `hole_scores_Rn`, `hole_vspars_Rn` (kommagetrennt, 18 Werte).
+- Wichtige Felder pro Spielerin: `member_no`, `pos` (Gleichstand wird aus doppelten `pos` berechnet, `tied` ist leer), `vspar`, `holes`, `name` (enthält „(NAT)“), `amateur_ind` (`"+"` bei Amateurinnen, sonst leer; „(a)“ im Namen kommt nicht zuverlässig), `nationality`, sowie pro Runde n: `tee_Rn`, `time_Rn`, `vspar_Rn`, `hole_scores_Rn`, `hole_vspars_Rn` (kommagetrennt, 18 Werte).
 - CORS ist offen, die Seite ruft die API direkt aus dem Browser auf. Es gibt keine dokumentierte API; Feldnamen wurden aus der Live-Antwort gelesen.
 
 ## Regeln
