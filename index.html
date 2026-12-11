@@ -83,7 +83,11 @@ header .msg:empty{display:none}
 <style>
 main{padding:0 max(4vw,14px) 40px;max-width:1000px;margin:0 auto}
 h2{font:800 15px/1.2 Archivo;margin:22px 0 6px;color:var(--mut)}
-table{width:100%;border-collapse:collapse}
+/* Favoriten und Leaderboard sind zwei Tabellen. Mit festem Layout bestimmt allein der Tabellenkopf die Spaltenbreiten,
+   so stehen die Spalten beider Tabellen genau untereinander. Die Namensspalte bekommt den Rest. */
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th.c-pos{width:3.2rem}th.c-mv{width:1.6rem}th.c-tot{width:4.2rem}th.c-thru{width:3.6rem}th.c-cut{width:2.4rem}th.c-st{width:2.6rem}
+td.nm{overflow-wrap:anywhere}
 th{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
 td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr.p{cursor:pointer}
@@ -91,14 +95,14 @@ tr.p:hover td{background:var(--card)}
 tr.fav td{background:var(--fav)}
 tr.flash td{animation:fl 2.5s ease-out}
 @keyframes fl{from{background:var(--flash)}}
-td.pos{width:3.2em;font-weight:600}
-td.mv{width:1.6em;font-size:12px;text-align:center}
+td.pos{font-weight:600}
+td.mv{font-size:12px;text-align:center}
 .up{color:#1a8f3c}.dn{color:var(--red)}
 td.nm{font-weight:600}
 td.nm small{color:var(--mut);font-weight:400;margin-left:4px}
-td.tot{font:800 20px/1 Archivo;font-stretch:112%;width:3.4em}
-td.thru{width:3.6em;color:var(--mut)}
-td.st{width:2.6em;text-align:center}
+td.tot{font:800 20px/1 Archivo;font-stretch:112%}
+td.thru{color:var(--mut)}
+td.st{text-align:center}
 td.st button{width:40px;height:40px;border:0;background:none;font-size:20px;cursor:pointer;color:var(--mut)}
 td.st button[aria-pressed=true]{color:#d4a000}
 tr.cut td{border-bottom:3px dashed var(--red);padding:0;height:0}
@@ -109,13 +113,13 @@ tr.cut td span{position:relative;top:-0.1em;background:var(--bg);color:var(--red
   <div id="favWrap" hidden>
     <h2>Favoriten</h2>
     <table>
-      <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+      <thead><tr><th class="c-pos">Pos</th><th class="c-mv"></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num c-tot">Par</th><th class="num c-thru">Loch</th><th class="num cuth c-cut" title="Schläge hinter der Cut-Linie">Cut</th><th class="c-st"></th></tr></thead>
       <tbody id="favBody"></tbody>
     </table>
   </div>
   <h2 id="allHead">Leaderboard</h2>
   <table>
-    <thead><tr><th>Pos</th><th></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num">Par</th><th class="num">Loch</th><th class="num cuth" title="Schläge hinter der Cut-Linie">Cut</th><th></th></tr></thead>
+    <thead><tr><th class="c-pos">Pos</th><th class="c-mv"></th><th>Spielerin</th><th class="rdh" title="Schläge je Runde">Runden</th><th class="num c-tot">Par</th><th class="num c-thru">Loch</th><th class="num cuth c-cut" title="Schläge hinter der Cut-Linie">Cut</th><th class="c-st"></th></tr></thead>
     <tbody id="body"><tr><td colspan="8" class="empty">Lade …</td></tr></tbody>
   </table>
 </main>
@@ -148,14 +152,18 @@ tr.sc td{background:var(--card);padding:10px 6px 14px}
   .nine tr.ss td.lab{font-size:11px}
   .nine .s{width:21px;height:21px}
 }
-td.cut{width:2.6em;text-align:center;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
+td.cut{text-align:center;font-size:14px;font-weight:700;color:var(--red);font-variant-numeric:tabular-nums}
 th.cuth{text-align:center}
 /* Runden-Spalte nur bei mehr als einer Runde und nicht auf schmalen Bildschirmen */
-th.rdh,td.rds{display:none}
-body.multi th.rdh,body.multi td.rds{display:table-cell}
-td.rds{color:var(--mut);font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums;word-spacing:4px}
+/* Ausgeblendet wird sie mit Breite 0 statt display:none: sonst passt colspan="8" (Cut-Linie, Scorekarte) nicht mehr
+   und das feste Tabellenlayout legt eine unsichtbare Extraspalte an, die der Namensspalte Platz nimmt */
+td.rds{color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums;word-spacing:4px;overflow:hidden;text-overflow:ellipsis}
 td.rds .live{color:var(--ink)}
-@media (max-width:600px){body.multi th.rdh,body.multi td.rds{display:none}}
+th.rdh{overflow:hidden;white-space:nowrap}
+th.rdh,td.rds{width:0;padding-left:0!important;padding-right:0!important;font-size:0}
+body.multi th.rdh{width:calc(var(--nr,2) * 2.1rem + 0.9rem);padding-left:6px!important;padding-right:6px!important;font-size:13px}
+body.multi td.rds{padding-left:6px!important;padding-right:6px!important;font-size:14px}
+@media (max-width:600px){body.multi th.rdh,body.multi td.rds{width:0;padding-left:0!important;padding-right:0!important;font-size:0}}
 .rtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .rtabs button{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:17px;background:var(--bg);color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
 .rtabs button small{color:var(--mut);font-weight:400;margin-left:2px}
@@ -163,12 +171,11 @@ td.rds .live{color:var(--ink)}
 .rtabs button[aria-pressed=true] small{color:var(--bg)}
 @media (max-width:480px){
   #body td,#favBody td{padding-left:3px;padding-right:3px}
-  td.pos{width:2.4em}
-  td.mv{width:1.1em}
-  td.tot{font-size:17px;width:2.6em}
-  td.thru{width:2.4em;font-size:14px}
-  td.cut{width:2em;font-size:13px}
-  td.st{width:2.2em}
+  th,td{padding-left:3px;padding-right:3px}
+  th.c-pos{width:2.4rem}th.c-mv{width:1.1rem}th.c-tot{width:2.9rem}th.c-thru{width:2.2rem}th.c-cut{width:1.8rem}th.c-st{width:2.2rem}
+  td.tot{font-size:17px}
+  td.thru{font-size:14px}
+  td.cut{font-size:13px}
   td.st button{width:34px}
 }
 td.nm .fl{display:inline-block;width:20px;height:15px;margin-left:6px;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px var(--line);object-fit:cover}
@@ -443,6 +450,7 @@ function render(list){
   $('favWrap').hidden = !fl.length;
   $('favBody').innerHTML = fl.map((p, i) => row(p, i, list)).join('');
   document.body.classList.toggle('multi', (list[0]?.R.length || 1) > 1);
+  document.body.style.setProperty('--nr', list[0]?.R.length || 1);
   $('allHead').textContent = `Leaderboard · ${list.length} Spielerinnen`;
 }
 
