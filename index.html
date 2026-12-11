@@ -178,7 +178,12 @@ body.multi td.rds{padding-left:6px!important;padding-right:6px!important;font-si
   td.cut{font-size:13px}
   td.st button{width:34px}
 }
-td.nm .fl{display:inline-block;width:20px;height:15px;margin-left:6px;vertical-align:-2px;border-radius:2px;box-shadow:0 0 0 1px var(--line);object-fit:cover}
+/* Flaggenplatz mit fester Breite; hängender Einzug, damit umbrechende Namen bündig unter dem Namen weiterlaufen */
+td.nm{padding-left:34px;text-indent:-28px}
+td.nm .fs{display:inline-block;width:20px;margin-right:8px;text-indent:0;vertical-align:-2px}
+td.nm .fs small{margin:0;font-size:11px}
+@media (max-width:480px){#body td.nm,#favBody td.nm{padding-left:31px}}
+td.nm .fl{display:block;width:20px;height:15px;border-radius:2px;box-shadow:0 0 0 1px var(--line);object-fit:cover}
 .s{display:inline-grid;place-items:center;width:26px;height:26px;font-variant-numeric:tabular-nums}
 .s.b{border:1.5px solid var(--red);border-radius:50%;color:var(--red)}
 .s.e{border:3px double var(--red);border-radius:50%;color:var(--red);font-weight:800}
@@ -371,8 +376,10 @@ function row(p, i, list){
     const tip = `vorher ${m.from}., ${ago < 1 ? 'gerade eben' : 'vor ' + ago + ' min'}`;
     mv = d > 0 ? `<span class="up" title="${tip}">▲${d}</span>` : `<span class="dn" title="${tip}">▼${-d}</span>`;
   }
-  const nm = esc(p.name).replace(/\s*\(a\)/i, '').replace(/\s*\(([A-Z]{3})\)/, (_, c) => (p.am ? ' <small class="am" title="Amateurin">(A)</small>' : '') + flag(c))
-    + (p.am && !/\([A-Z]{3}\)/.test(p.name) ? ' <small class="am" title="Amateurin">(A)</small>' : '');
+  // Flagge in festem Platz vor dem Namen, damit alle Flaggen untereinander stehen; Länderkürzel aus "(NAT)" im Namen, sonst nationality
+  const nc = (String(p.name).match(/\(([A-Z]{3})\)/) || [])[1] || (/^[A-Z]{3}$/.test(p.nat) ? p.nat : '');
+  const nm = `<span class="fs">${nc ? flag(nc) : ''}</span>` + esc(p.name).replace(/\s*\(a\)/i, '').replace(/\s*\([A-Z]{3}\)/, '')
+    + (p.am ? ' <small class="am" title="Amateurin">(A)</small>' : '');
   const t = fmt(p.tot);
   const f = favs.has(p.id);
   let h = `<tr class="p${f ? ' fav' : ''}${changed.has(p.id) ? ' flash' : ''}" data-id="${esc(p.id)}">
