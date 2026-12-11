@@ -193,8 +193,12 @@ const store = {
 
 // Konfiguration: URL-Parameter > gespeichert > Standard
 const qs = new URLSearchParams(location.search);
-const cfg = Object.assign({tourn:'QA24', season:'2026', params:'P*1SRC01', series:'qsc', ival:'60'}, store.get('cfg', {}));
+const cfg = Object.assign({tourn:'QA24', season:'2026', params:'latest', series:'qsc', ival:'60'}, store.get('cfg', {}));
 for (const k of ['tourn','season','params','series','ival']) if (qs.get(k)) cfg[k] = qs.get(k);
+// Report-Parameter wie P*1SRC01 oder P*2ESC02 sind auf eine Runde festgelegt und zeigen spätere Runden nie.
+// "latest" enthält alle Runden bis zur aktuellen, daher solche Werte immer ersetzen
+const normParams = p => !p || /^P\*\d/i.test(p.trim()) ? 'latest' : p.trim();
+cfg.params = normParams(cfg.params);
 let favs = new Set(store.get('favs', []));
 let open = new Set(), cardRnd = new Map();   // aufgeklappte Scorekarten und deren gewählte Runde
 let data = null, prev = new Map(), changed = new Set(), timer = null, next = 0, busy = false;
@@ -213,7 +217,7 @@ function parseLink(s){
   const params = g(/params=([^~&]+)/i);
   if (tourn) cfg.tourn = tourn.toUpperCase();
   if (season) cfg.season = season;
-  if (params) cfg.params = params.trim();
+  if (params) cfg.params = normParams(params);
   if (/qs-reports|qsc/i.test(t)) cfg.series = 'qsc';
   else if (/access/i.test(t)) cfg.series = 'las';
   else if (/ladieseuropeantour\.com\/reports/i.test(t)) cfg.series = 'let';
@@ -264,20 +268,23 @@ async function loadSchedule(){
 
 const url = series => `https://api.euro.ocs-software.com/let/cache/${series}/${cfg.season}/${cfg.season}-${cfg.tourn}-scores-${cfg.params}.json?randomadd=${Date.now()}`;
 
+// Alle Serien parallel abrufen: die Kopien unter let/qsc/las werden unterschiedlich oft aktualisiert,
+// eine kann stundenlang stehen bleiben. Genommen wird die mit dem neuesten Update, bei Gleichstand die gewählte Serie.
 async function fetchJson(){
   const order = [cfg.series, ...['let', 'qsc', 'las'].filter(s => s !== cfg.series)];
-  let err;
-  for (const s of order) {
-    try {
-      const r = await fetch(url(s), {cache:'no-store'});
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const j = await r.json();
-      if (!j.scores) throw new Error('keine Scores');
-      if (s !== cfg.series) { cfg.series = s; fillCfg(); saveCfg(); }
-      return j;
-    } catch (e) { err = e; }
-  }
-  throw err;
+  const res = await Promise.allSettled(order.map(async s => {
+    const r = await fetch(url(s), {cache:'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (!j.scores) throw new Error('keine Scores');
+    return {s, j};
+  }));
+  const ok = res.filter(x => x.status === 'fulfilled').map(x => x.value);
+  if (!ok.length) throw res[0].reason;
+  const stamp = j => +j.last_scores_update_julian || 0;
+  const best = ok.reduce((a, b) => stamp(b.j) > stamp(a.j) ? b : a);
+  if (best.s !== cfg.series) { cfg.series = best.s; fillCfg(); saveCfg(); }
+  return best.j;
 }
 
 async function load(reset){
@@ -477,7 +484,7 @@ $('cfgBtn').addEventListener('click', () => {
   if (o && !schedCache.has(cfg.season)) loadSchedule();   // Turnierliste (~800 KB) erst beim Öffnen laden
 });
 $('link').addEventListener('change', e => parseLink(e.target.value));
-for (const k of ['tourn','season','params','series']) $(k).addEventListener('change', e => { cfg[k] = e.target.value.trim(); saveCfg(); load(true); if (k === 'season' || k === 'tourn') loadSchedule(); });
+for (const k of ['tourn','season','params','series']) $(k).addEventListener('change', e => { cfg[k] = k === 'params' ? normParams(e.target.value) : e.target.value.trim(); if (k === 'params') fillCfg(); saveCfg(); load(true); if (k === 'season' || k === 'tourn') loadSchedule(); });
 // Auswahl aus der Liste: "latest" liefert immer die aktuelle Runde, ein Report-Parameter ist nicht nötig
 $('pick').addEventListener('change', e => {
   const [series, tourn] = e.target.value.split('|');
